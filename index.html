@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marco's Food</title>
+  <style>
+    :root{
+      --bg:#f5f1ea; --card:#ffffff; --text:#121212; --muted:#6d6d6d; --line:#e7dfd5;
+      --gold:#d5a851; --gold2:#f4d898; --dark:#111111; --shadow:0 10px 28px rgba(0,0,0,.08);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:480px;margin:0 auto;padding:16px 16px 110px}
+    .hero{border-radius:28px;padding:24px;background:linear-gradient(135deg,#151515,#3d2f15);color:#fff;box-shadow:0 18px 36px rgba(0,0,0,.16)}
+    .hero h1{margin:0 0 8px;font-size:32px;line-height:1}
+    .hero p{margin:0;color:rgba(255,255,255,.74)}
+    .section{margin-top:18px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:var(--shadow)}
+    .card h2{margin:0 0 10px;font-size:24px}
+    .item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #f0ebe3}
+    .item:first-child{border-top:none}
+    .muted{color:var(--muted);font-size:13px}
+    .price{font-weight:800;white-space:nowrap}
+    button{border:none;border-radius:14px;padding:12px 14px;font-weight:800;cursor:pointer}
+    .add{background:#f4efe6}
+    .primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#111}
+    .dark{background:#111;color:#fff}
+    .cart-item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #f0ebe3}
+    .qty{display:flex;align-items:center;gap:8px}
+    .qty button{width:30px;height:30px;padding:0;border-radius:10px;background:#f4efe6}
+    label{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
+    input, textarea{width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:#fcfbf9;font:inherit}
+    textarea{min-height:84px;resize:vertical}
+    .field{margin-top:12px}
+    .sticky{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:min(440px,calc(100% - 20px));background:rgba(17,17,17,.96);border-radius:20px;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff;box-shadow:0 18px 34px rgba(0,0,0,.24)}
+    .small{font-size:12px;color:rgba(255,255,255,.7)}
+    .toprow{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .badge{padding:8px 12px;border-radius:999px;background:#111;color:#fff;font-size:12px;font-weight:700}
+    .empty{padding:14px;border:1px dashed var(--line);border-radius:16px;background:#f8f5f0;color:var(--muted)}
+    .success{display:none;margin-top:12px;padding:14px;border-radius:14px;background:#eef8ec;border:1px solid #cfe9c8;color:#215a1e;font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="badge">PRO ORDER SYSTEM</div>
+      <h1>Marco's Food</h1>
+      <p>Porudzbine sada idu sistemski u admin panel, ne preko tvog licnog telefona.</p>
+    </section>
+
+    <section class="section card">
+      <div class="toprow">
+        <h2 style="margin:0">Meni</h2>
+        <span class="muted">Dodaj u korpu</span>
+      </div>
+      <div id="menu"></div>
+    </section>
+
+    <section class="section card">
+      <div class="toprow">
+        <h2 style="margin:0">Korpa</h2>
+        <span id="cartCount" class="muted">0 stavki</span>
+      </div>
+      <div id="cartArea" class="empty">Korpa je prazna.</div>
+      <div class="toprow" style="margin-top:12px">
+        <strong>Ukupno</strong>
+        <strong id="cartTotal">0 RSD</strong>
+      </div>
+    </section>
+
+    <section class="section card">
+      <h2>Podaci za porudzbinu</h2>
+      <div class="field">
+        <label>Ime i prezime</label>
+        <input id="customer_name" placeholder="Unesi ime i prezime">
+      </div>
+      <div class="field">
+        <label>Adresa</label>
+        <input id="address" placeholder="Unesi adresu za dostavu">
+      </div>
+      <div class="field">
+        <label>Broj telefona</label>
+        <input id="phone" placeholder="Unesi broj telefona">
+      </div>
+      <div class="field">
+        <label>Napomena</label>
+        <textarea id="note" placeholder="Npr. bez luka, dodatni sos, sprat, ulaz..."></textarea>
+      </div>
+      <div class="field">
+        <button class="primary" style="width:100%" onclick="submitOrder()">Posalji porudzbinu</button>
+      </div>
+      <div id="successBox" class="success"></div>
+    </section>
+  </div>
+
+  <div class="sticky">
+    <div>
+      <strong id="stickyLabel">Korpa: 0 stavki</strong>
+      <div class="small" id="stickyTotal">Ukupno 0 RSD</div>
+    </div>
+    <a href="/admin"><button class="dark">Admin</button></a>
+  </div>
+
+<script>
+let menu = [];
+let cart = [];
+
+async function loadMenu() {
+  const res = await fetch('/api/menu');
+  menu = await res.json();
+  renderMenu();
+}
+function groupedMenu() {
+  const groups = {};
+  for (const item of menu) {
+    if (!groups[item.category]) groups[item.category] = [];
+    groups[item.category].push(item);
+  }
+  return groups;
+}
+function renderMenu() {
+  const container = document.getElementById('menu');
+  const groups = groupedMenu();
+  container.innerHTML = Object.entries(groups).map(([category, items]) => `
+    <div style="margin-bottom:16px">
+      <div class="badge" style="display:inline-block;margin-bottom:8px">${category}</div>
+      ${items.map(item => `
+        <div class="item">
+          <div>
+            <strong>${item.name}</strong>
+            <div class="muted">${category}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="price">${item.price} RSD</div>
+            <button class="add" onclick="addToCart('${item.name.replace(/'/g, "\\'")}', ${item.price})">+</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+function addToCart(name, price) {
+  const existing = cart.find(i => i.name === name);
+  if (existing) existing.qty += 1;
+  else cart.push({ name, price, qty: 1 });
+  renderCart();
+}
+function plus(idx) {
+  cart[idx].qty += 1;
+  renderCart();
+}
+function minus(idx) {
+  cart[idx].qty -= 1;
+  if (cart[idx].qty <= 0) cart.splice(idx, 1);
+  renderCart();
+}
+function total() {
+  return cart.reduce((s, i) => s + i.price * i.qty, 0);
+}
+function renderCart() {
+  const area = document.getElementById('cartArea');
+  const count = cart.reduce((s, i) => s + i.qty, 0);
+  document.getElementById('cartCount').textContent = `${count} stavki`;
+  document.getElementById('cartTotal').textContent = `${total()} RSD`;
+  document.getElementById('stickyLabel').textContent = `Korpa: ${count} stavki`;
+  document.getElementById('stickyTotal').textContent = `Ukupno ${total()} RSD`;
+
+  if (!cart.length) {
+    area.className = 'empty';
+    area.innerHTML = 'Korpa je prazna.';
+    return;
+  }
+
+  area.className = '';
+  area.innerHTML = cart.map((item, idx) => `
+    <div class="cart-item">
+      <div>
+        <strong>${item.name}</strong>
+        <div class="muted">${item.price} RSD × ${item.qty}</div>
+      </div>
+      <div class="qty">
+        <button onclick="minus(${idx})">−</button>
+        <strong>${item.qty}</strong>
+        <button onclick="plus(${idx})">+</button>
+      </div>
+    </div>
+  `).join('');
+}
+async function submitOrder() {
+  const customer_name = document.getElementById('customer_name').value.trim();
+  const address = document.getElementById('address').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const note = document.getElementById('note').value.trim();
+  const successBox = document.getElementById('successBox');
+
+  if (!customer_name || !address || !phone || cart.length === 0) {
+    alert('Unesi ime, adresu, broj telefona i dodaj proizvode u korpu.');
+    return;
+  }
+
+  const res = await fetch('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customer_name, address, phone, note, items: cart })
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Greska pri slanju porudzbine.');
+    return;
+  }
+
+  successBox.style.display = 'block';
+  successBox.textContent = `Porudzbina #${data.order_id} je uspesno poslata.`;
+  cart = [];
+  renderCart();
+  document.getElementById('customer_name').value = '';
+  document.getElementById('address').value = '';
+  document.getElementById('phone').value = '';
+  document.getElementById('note').value = '';
+}
+loadMenu();
+renderCart();
+</script>
+</body>
+</html>

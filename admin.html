@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marco's Admin</title>
+  <style>
+    :root{--bg:#f5f1ea;--card:#fff;--line:#e7dfd5;--text:#121212;--muted:#6d6d6d;--gold:#d5a851;--gold2:#f4d898;--shadow:0 10px 28px rgba(0,0,0,.08)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:900px;margin:0 auto;padding:20px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:var(--shadow);margin-top:18px}
+    h1,h2{margin:0 0 10px}
+    .muted{color:var(--muted)}
+    input,select{width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:#fcfbf9;font:inherit}
+    button{border:none;border-radius:14px;padding:12px 14px;font-weight:800;cursor:pointer}
+    .primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#111}
+    .row{display:grid;grid-template-columns:1fr 160px;gap:10px}
+    .order{border-top:1px solid #f0ebe3;padding-top:14px;margin-top:14px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .pill{display:inline-block;padding:7px 10px;border-radius:999px;background:#111;color:#fff;font-size:12px;font-weight:700}
+    .items{background:#f8f5f0;border-radius:14px;padding:12px;margin-top:10px}
+    @media (max-width:700px){.row,.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Marco's Admin Panel</h1>
+      <div class="muted">Ovde porudzbine stizu sistemski. Otvori na drugom telefonu i radi kao kontrolni panel.</div>
+    </div>
+
+    <div class="card">
+      <h2>Prijava</h2>
+      <div class="row">
+        <input id="pin" type="password" placeholder="Unesi admin PIN">
+        <button class="primary" onclick="login()">Udji</button>
+      </div>
+    </div>
+
+    <div id="ordersCard" class="card" style="display:none">
+      <h2>Porudzbine</h2>
+      <div class="muted" style="margin-bottom:10px">Nova / u pripremi / poslato / zavrseno</div>
+      <div id="ordersList"></div>
+    </div>
+  </div>
+
+<script>
+let adminPin = '';
+
+async function login() {
+  const pin = document.getElementById('pin').value.trim();
+  const res = await fetch('/api/admin/login', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin })
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Greska');
+    return;
+  }
+
+  adminPin = pin;
+  document.getElementById('ordersCard').style.display = 'block';
+  loadOrders();
+}
+
+async function loadOrders() {
+  const res = await fetch('/api/admin/orders?pin=' + encodeURIComponent(adminPin));
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Greska pri ucitavanju porudzbina.');
+    return;
+  }
+
+  const list = document.getElementById('ordersList');
+  if (!data.length) {
+    list.innerHTML = '<div class="muted">Trenutno nema porudzbina.</div>';
+    return;
+  }
+
+  list.innerHTML = data.map(order => `
+    <div class="order">
+      <div class="grid">
+        <div><span class="pill">#${order.id}</span></div>
+        <div class="muted" style="text-align:right">${order.created_at}</div>
+      </div>
+      <div style="margin-top:10px"><strong>${order.customer_name}</strong> • ${order.phone}</div>
+      <div class="muted">${order.address}</div>
+      ${order.note ? `<div class="muted" style="margin-top:4px">Napomena: ${order.note}</div>` : ''}
+      <div class="items">
+        ${order.items.map(i => `<div>${i.name} × ${i.qty} = ${i.price * i.qty} RSD</div>`).join('')}
+      </div>
+      <div style="margin-top:10px;display:grid;grid-template-columns:1fr 180px;gap:10px">
+        <strong>Ukupno: ${order.total} RSD</strong>
+        <select onchange="changeStatus(${order.id}, this.value)">
+          ${['nova','u pripremi','poslato','zavrseno'].map(s => `<option value="${s}" ${order.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function changeStatus(id, status) {
+  const res = await fetch('/api/admin/orders/' + id, {
+    method: 'PATCH',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ pin: adminPin, status })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.error || 'Greska pri promeni statusa.');
+    return;
+  }
+  loadOrders();
+}
+
+setInterval(() => {
+  if (adminPin) loadOrders();
+}, 10000);
+</script>
+</body>
+</html>
